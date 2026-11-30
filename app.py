@@ -1822,10 +1822,16 @@ def _load_internet_monitor_history(limit: int = INTERNET_MONITOR_HISTORY_MAX_POI
     try:
         with sqlite3.connect(db_path) as conn:
             conn.row_factory = sqlite3.Row
+            latest = conn.execute(
+                "SELECT timestamp_utc FROM download_samples ORDER BY id DESC LIMIT 1"
+            ).fetchone()
+            if latest is None or latest["timestamp_utc"] < cutoff_iso:
+                return {"labels": [], "speed_kbps": [], "status": []}
+
             rows = conn.execute(
                 """
                 SELECT timestamp_utc, speed_kbps, status
-                FROM download_samples
+                FROM download_samples INDEXED BY idx_download_samples_timestamp
                 WHERE timestamp_utc >= ?
                 ORDER BY id DESC
                 LIMIT ?

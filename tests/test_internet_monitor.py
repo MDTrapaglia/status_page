@@ -25,6 +25,10 @@ def _seed_monitor_db(db_path: Path):
         )
         """
     )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_download_samples_timestamp "
+        "ON download_samples(timestamp_utc)"
+    )
     conn.executemany(
         """
         INSERT INTO download_samples (
@@ -83,6 +87,21 @@ def test_load_internet_monitor_history_from_sqlite(tmp_path, monkeypatch):
     ]
     assert series["speed_kbps"] == [40.0, 50.0]
     assert series["status"] == ["ok", "ok"]
+
+
+def test_load_internet_monitor_history_skips_stale_database(tmp_path, monkeypatch):
+    db_path = tmp_path / "internet_monitor.db"
+    _seed_monitor_db(db_path)
+    monkeypatch.setattr("app.INTERNET_MONITOR_DB_PATH", db_path)
+    monkeypatch.setattr("app.PI_HISTORY_WINDOW", timedelta(days=1))
+
+    from app import _load_internet_monitor_history
+
+    assert _load_internet_monitor_history(limit=10) == {
+        "labels": [],
+        "speed_kbps": [],
+        "status": [],
+    }
 
 
 def test_status_page_includes_internet_monitor_series(monkeypatch):
